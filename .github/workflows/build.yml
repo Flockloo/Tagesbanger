@@ -23,7 +23,7 @@ jobs:
       - id: deploy
         uses: actions/deploy-pages@v5
   ipa:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     env:
       VITE_PLAYER_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/player.html
     steps:

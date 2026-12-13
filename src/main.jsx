@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { VIDEOS, THEMES, IDEAS } from './data'
 import './style.css'
+import Comments from './Comments'
 
 const PLAYER = import.meta.env.VITE_PLAYER_URL || './player.html'
 const hash = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
@@ -19,14 +20,15 @@ function useStore() {
   return [db, setDb]
 }
 
-function Watch({ v, db, setDb, tall }) {
+function Watch({ v, db, setDb, tall, auto, below }) {
   if (!v) return <p>No videos from this time yet.</p>
   const known = db.known.includes(v.id)
   const addTo = i => setDb({ ...db, mixes: db.mixes.map((m, j) => j === i && !m.ids.includes(v.id) ? { ...m, ids: [...m.ids, v.id] } : m) })
   return <section>
     <div className={tall ? 'player tall' : 'player'}>
-      <iframe key={v.id} title={v.title} src={`${PLAYER}?v=${v.id}`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen />
+      <iframe key={v.id} title={v.title} src={`${PLAYER}?v=${v.id}${auto ? '&a=1' + (Capacitor.isNativePlatform() ? '' : '&m=1') : ''}`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen />
     </div>
+    {below}
     <h2>{v.title}</h2>
     <small>{v.year} · {v.genre}</small>
     <div className="row">
@@ -36,6 +38,7 @@ function Watch({ v, db, setDb, tall }) {
         {db.mixes.map((m, i) => <option key={i} value={i}>{m.name} ({m.ids.length})</option>)}
       </select>
     </div>
+    <Comments key={v.id} id={v.id} />
   </section>
 }
 
@@ -115,12 +118,11 @@ function Shorts(p) {
   const [y, setY] = useState(0)
   const go = d => setI((i + d + list.length) % list.length)
   const end = e => { const d = y - e.changedTouches[0].clientY; if (Math.abs(d) > 40) go(Math.sign(d)) }
-  return <>
-    <Watch v={list[i % (list.length || 1)]} tall {...p} />
-    {list.length > 0 && <div className="swipe" onTouchStart={e => setY(e.touches[0].clientY)} onTouchEnd={end}>
-      <button onClick={() => go(-1)}>Prev</button><span>Swipe here ↕</span><button onClick={() => go(1)}>Next</button>
-    </div>}
-  </>
+  if (!list.length) return <p>No Shorts yet. Add links in src/config.js.</p>
+  const swipe = <div className="swipe" onTouchStart={e => setY(e.touches[0].clientY)} onTouchEnd={end}>
+    <button onClick={() => go(-1)}>Prev</button><span>Swipe here ↕</span><button onClick={() => go(1)}>Next</button>
+  </div>
+  return <Watch v={list[i % list.length]} tall auto below={swipe} {...p} />
 }
 
 const nextFriday = () => {
@@ -196,7 +198,7 @@ function App() {
   const era = !year ? 'now' : year < 2010 ? 'a' : year < 2015 ? 'b' : 'c'
   const Tab = TABS[tab]
   return <div className="app" data-era={era}>
-    <header>
+    <header hidden={tab === 'Shorts'}>
       <h1>Tagesbanger</h1>
       <div className="row"><span>Time machine: {year || 'off'}</span>{year && <button onClick={() => setYear(null)}>Off</button>}</div>
       <input type="range" aria-label="Year" min="2005" max="2022" value={year || 2013} onChange={e => setYear(Number(e.target.value))} />

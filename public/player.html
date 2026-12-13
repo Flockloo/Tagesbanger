@@ -15,6 +15,8 @@
     f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'
     f.allowFullscreen = true
     f.src = 'https://www.youtube.com/embed/' + id + '?playsinline=1&rel=0'
+      + (new URLSearchParams(location.search).get('a') ? '&autoplay=1&loop=1&playlist=' + id : '')
+      + (new URLSearchParams(location.search).get('m') ? '&mute=1' : '')
     document.body.append(f)
   }
 </script>

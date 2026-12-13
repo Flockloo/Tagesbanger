@@ -5,11 +5,12 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import { VIDEOS, THEMES, IDEAS } from './data'
 import './style.css'
 import Comments from './Comments'
+import Account, { db as sb, Report } from './Account'
 
 const PLAYER = import.meta.env.VITE_PLAYER_URL || './player.html'
 const hash = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 // shuffled once: no repeats until every video had its day
-const ORDER = [...VIDEOS].sort((a, b) => hash(a.id) - hash(b.id))
+const ORDER = VIDEOS.filter(v => !v.short).sort((a, b) => hash(a.id) - hash(b.id))
 const dayNo = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 11, 1)) / 864e5)
 const top = () => document.querySelector('main')?.scrollTo(0, 0)
 const INIT = { known: [], mixes: [{ name: 'Favorites', ids: [] }], vote: null, mine: [], time: '18:00' }
@@ -122,7 +123,9 @@ function Shorts(p) {
   const swipe = <div className="swipe" onTouchStart={e => setY(e.touches[0].clientY)} onTouchEnd={end}>
     <button onClick={() => go(-1)}>Prev</button><span>Swipe here ↕</span><button onClick={() => go(1)}>Next</button>
   </div>
-  return <Watch v={list[i % list.length]} tall auto below={swipe} {...p} />
+  const cur = list[i % list.length]
+  const below = <>{swipe}<div className="row"><Report key={cur.id} target={{ video_id: cur.id }} /></div></>
+  return <Watch v={cur} tall auto below={below} {...p} />
 }
 
 const nextFriday = () => {
@@ -188,13 +191,15 @@ function Search(p) {
   </>
 }
 
-const TABS = { Today, Shorts, Week, Search }
+const TABS = { Today, Shorts, Week, Search, Me: Account }
 
 function App() {
   const [tab, setTab] = useState('Today')
   const [year, setYear] = useState(null)
   const [db, setDb] = useStore()
-  const vids = year ? VIDEOS.filter(v => Math.abs(v.year - year) <= 2) : VIDEOS
+  const [blocked, setBlocked] = useState([])
+  useEffect(() => { sb?.from('blocked').select('video_id').then(r => setBlocked((r.data || []).map(x => x.video_id))) }, [tab])
+  const vids = VIDEOS.filter(v => !blocked.includes(v.id) && (!year || Math.abs(v.year - year) <= 2))
   const era = !year ? 'now' : year < 2010 ? 'a' : year < 2015 ? 'b' : 'c'
   const Tab = TABS[tab]
   return <div className="app" data-era={era}>

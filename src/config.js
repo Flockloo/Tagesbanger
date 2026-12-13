@@ -1,7 +1,6 @@
-// Supabase: URL and *publishable* key only. Never paste a secret/service key here.
-export const SUPABASE_URL = ''
-export const SUPABASE_KEY = ''
-// Paste real Shorts links, each in quotes, with a comma
 export const SHORTS = [
-  // 'https://youtube.com/shorts/xxxxxxxxxxx',
+  'https://www.youtube.com/shorts/OCxaB-7GrHc',
+  'https://www.youtube.com/shorts/A_0695Rzwq0',
+  'https://www.youtube.com/shorts/m8zAfkQ27UU',
+  'https://www.youtube.com/shorts/wtG0MVHC2GA',
 ]

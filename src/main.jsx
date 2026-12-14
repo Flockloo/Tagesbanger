@@ -4,13 +4,14 @@ import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { VIDEOS, THEMES, IDEAS } from './data'
 import './style.css'
+import { load, BANGERS } from './load'
 import Comments from './Comments'
 import Account, { db as sb, Report } from './Account'
 
 const PLAYER = import.meta.env.VITE_PLAYER_URL || './player.html'
 const hash = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 // shuffled once: no repeats until every video had its day
-const ORDER = VIDEOS.filter(v => !v.short).sort((a, b) => hash(a.id) - hash(b.id))
+const order = () => VIDEOS.filter(v => !v.short).sort((a, b) => hash(a.id) - hash(b.id))
 const dayNo = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 11, 1)) / 864e5)
 const top = () => document.querySelector('main')?.scrollTo(0, 0)
 const INIT = { known: [], mixes: [{ name: 'Favorites', ids: [] }], vote: null, mine: [], time: '18:00' }
@@ -97,7 +98,7 @@ function Today(p) {
   const today = Math.max(dayNo(new Date()), 0)
   const [day, setDay] = useState(today)
   const [pick, setPick] = useState(null)
-  const banger = n => ORDER[n % ORDER.length]
+  const banger = n => VIDEOS.find(v => v.id === BANGERS[new Date(2026, 11, 1 + n).toLocaleDateString('sv')]) || order()[n % order().length]
   const v = pick || banger(day)
   return <>
     <Watch v={v} {...p} />
@@ -213,4 +214,4 @@ function App() {
   </div>
 }
 
-createRoot(document.getElementById('root')).render(<App />)
+Promise.race([load(), new Promise(done => setTimeout(done, 4000))]).catch(() => {}).finally(() => createRoot(document.getElementById('root')).render(<App />))

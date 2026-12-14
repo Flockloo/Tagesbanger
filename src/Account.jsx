@@ -29,8 +29,12 @@ export function Report({ target }) {
 // only visible to the owner (admins table)
 function Inbox() {
   const [list, setList] = useState(null)
+  const [pending, setPending] = useState([])
+  const [info, setInfo] = useState('')
   const load = async () => {
-    if (check(await db.rpc('is_admin'))) setList(check(await db.from('reports').select('video_id, comment_id, comments(name, body)')))
+    if (!check(await db.rpc('is_admin'))) return
+    setList(check(await db.from('reports').select('video_id, comment_id, comments(name, body)')))
+    setPending(check(await db.from('videos').select('*').eq('status', 'pending').order('views', { ascending: false }).limit(20)))
   }
   useEffect(() => { load().catch(() => {}) }, [])
   const decide = async (r, remove) => {
@@ -41,9 +45,25 @@ function Inbox() {
     check(await db.from('reports').delete().eq(key, r[key]))
     await load()
   }
+  const judge = async (v, status) => { check(await db.from('videos').update({ status }).eq('id', v.id)); await load() }
+  const findNow = async () => {
+    setInfo('Searching…')
+    const { data, error } = await db.functions.invoke('daily')
+    setInfo(error ? error.message : data.error || `Found ${data.videos} videos and ${data.shorts} shorts. Reload to see the shorts.`)
+    await load().catch(() => {})
+  }
   if (!list) return null
   const items = [...new Map(list.map(r => [r.video_id || r.comment_id, r])).values()]
-  return <div className="card">
+  return <><div className="card">
+    <h3>New videos ({pending.length})</h3>
+    <button className="item" onClick={findNow}>Find new videos now</button>
+    <small>{info}</small>
+    {pending.map(v => <div key={v.id} className="row">
+      <span><a style={{ color: 'inherit' }} href={'https://youtu.be/' + v.id} target="_blank" rel="noreferrer">{v.title}</a><small>{Number(v.views).toLocaleString('en')} views · {v.year}</small></span>
+      <button style={{ flex: 0 }} onClick={() => judge(v, 'approved').catch(() => {})}>OK</button>
+      <button style={{ flex: 0 }} onClick={() => judge(v, 'rejected').catch(() => {})}>No</button>
+    </div>)}
+  </div><div className="card">
     <h3>Reports ({items.length})</h3>
     {items.map(r => <div key={r.video_id || r.comment_id} className="row">
       <span>{r.video_id
@@ -52,7 +72,7 @@ function Inbox() {
       <button style={{ flex: 0 }} onClick={() => decide(r, true).catch(() => {})}>Remove</button>
       <button style={{ flex: 0 }} onClick={() => decide(r, false).catch(() => {})}>Keep</button>
     </div>)}
-  </div>
+  </div></>
 }
 
 export default function Account() {

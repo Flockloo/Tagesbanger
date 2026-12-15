@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { VIDEOS, THEMES, IDEAS } from './data'
 import './style.css'
-import { load, BANGERS } from './load'
+import { load, BANGERS, WEEK } from './load'
 import Comments from './Comments'
 import Account, { db as sb, Report } from './Account'
 
@@ -140,22 +140,24 @@ const nextFriday = () => {
 function Week(p) {
   const { db, setDb } = p
   const week = Math.floor((Math.max(dayNo(new Date()), 0) + 1) / 7)
-  const audience = week % 2 === 0
+  const wt = WEEK.theme
+  const audience = !wt && week % 2 === 0
   const [theme, setTheme] = useState(Math.floor(week / 2) % THEMES.length)
-  const [sel, setSel] = useState(VIDEOS[0])
+  const list = wt ? VIDEOS.filter(v => v.theme === wt.id) : VIDEOS
+  const [sel, setSel] = useState(list[0])
   const [text, setText] = useState('')
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick(n => n + 1), 30000); return () => clearInterval(t) }, [])
   const min = Math.floor((nextFriday() - new Date()) / 60000)
   const voted = db.vote?.week === week
-  const t = audience ? { name: db.vote?.idea || IDEAS[0], era: 'Audience pick', info: 'You voted for it.' } : THEMES[theme]
+  const t = wt ? { name: wt.name, era: `${wt.era_from}–${wt.era_to}`, info: wt.info } : audience ? { name: db.vote?.idea || IDEAS[0], era: 'Audience pick', info: 'You voted for it.' } : THEMES[theme]
   const send = () => { if (text.trim()) { setDb({ ...db, mine: [...db.mine, text.trim()] }); setText('') } }
   return <>
     <h2>{t.name} <small>{t.era} · {t.info}</small></h2>
-    <div className="row">{THEMES.map((x, n) => <button key={n} className={n === theme ? 'on' : ''} onClick={() => setTheme(n)}>{x.name}</button>)}</div>
+    {!wt && <div className="row">{THEMES.map((x, n) => <button key={n} className={n === theme ? 'on' : ''} onClick={() => setTheme(n)}>{x.name}</button>)}</div>}
     <Watch v={sel} {...p} />
-    <small>Test videos as placeholders.</small>
-    <List items={VIDEOS} onPick={setSel} />
+    {!wt && <small>Test videos as placeholders.</small>}
+    <List items={list} onPick={setSel} />
     {!audience && <div className="card">
       <h3>Vote for next week</h3>
       <small>Closes Friday 20:00 · {Math.floor(min / 1440)}d {Math.floor(min / 60) % 24}h {min % 60}m</small>

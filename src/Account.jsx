@@ -49,7 +49,7 @@ function Inbox() {
   const findNow = async () => {
     setInfo('Searching…')
     const { data, error } = await db.functions.invoke('daily')
-    setInfo(error ? error.message : data.error || `Found ${data.videos} videos and ${data.shorts} shorts. Reload to see the shorts.`)
+    setInfo(error ? error.message : data.error || `Found ${data.videos} videos and ${data.shorts} shorts for "${data.theme}". Reload to see the shorts.`)
     await load().catch(() => {})
   }
   if (!list) return null

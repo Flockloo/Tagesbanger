@@ -14,7 +14,9 @@ const hash = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 const order = () => VIDEOS.filter(v => !v.short).sort((a, b) => hash(a.id) - hash(b.id))
 const dayNo = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 11, 1)) / 864e5)
 const top = () => document.querySelector('main')?.scrollTo(0, 0)
-const INIT = { known: [], mixes: [{ name: 'Favorites', ids: [] }], vote: null, mine: [], time: '18:00' }
+const shuffle = a => [...a].sort(() => Math.random() - 0.5)
+const ICON = { Today: '🏠', Shorts: '▶️', Week: '📅', Search: '🔍', Me: '👤' }
+const INIT = { known: [], mixes: [{ name: 'Favorites', ids: [] }], vote: null, mine: [], time: '18:00', seen: [] }
 
 function useStore() {
   const [db, setDb] = useState(() => { try { return { ...INIT, ...JSON.parse(localStorage.getItem('tb')) } } catch { return INIT } })
@@ -32,7 +34,7 @@ function Watch({ v, db, setDb, tall, auto, below }) {
     </div>
     {below}
     <h2>{v.title}</h2>
-    <small>{v.year} · {v.genre}</small>
+    <small>{v.year} · {v.genre}{v.gem ? ' · 💎 hidden gem' : ''}</small>
     <div className="row">
       <button disabled={known} onClick={() => setDb({ ...db, known: [...db.known, v.id] })}>Kenn ich noch! {known ? 1 : 0}</button>
       <select value="" onChange={e => addTo(Number(e.target.value))}>
@@ -115,17 +117,42 @@ function Today(p) {
 }
 
 function Shorts(p) {
-  const list = p.vids.filter(v => v.short)
+  const all = p.vids.filter(v => v.short)
+  const [seen, setSeen] = useState(null)
+  const [queue, setQueue] = useState(null)
   const [i, setI] = useState(0)
   const [y, setY] = useState(0)
-  const go = d => setI((i + d + list.length) % list.length)
+  // new shorts first: what this account (or this phone) has not seen yet
+  useEffect(() => {
+    const local = new Set(p.db.seen)
+    if (!sb) return setSeen(local)
+    sb.auth.getSession().then(async ({ data }) => {
+      if (!data.session || data.session.user.is_anonymous) return setSeen(local)
+      const r = await sb.from('seen').select('video_id')
+      setSeen(new Set([...local, ...(r.data || []).map(x => x.video_id)]))
+    })
+  }, [])
+  useEffect(() => {
+    if (seen) setQueue([...shuffle(all.filter(v => !seen.has(v.id))), ...shuffle(all.filter(v => seen.has(v.id)))])
+  }, [seen])
+  const cur = queue?.[i]
+  useEffect(() => {
+    if (!cur) return
+    p.setDb({ ...p.db, seen: [...new Set([...p.db.seen, cur.id])].slice(-500) })
+    sb?.auth.getSession().then(({ data }) => {
+      if (data.session && !data.session.user.is_anonymous) sb.from('seen').upsert({ video_id: cur.id }, { onConflict: 'user_id,video_id', ignoreDuplicates: true }).then(() => {})
+    })
+  }, [cur?.id])
+  if (!all.length) return <p>No Shorts yet. Tap “Find new videos now” on the Me tab.</p>
+  if (!cur) return <p>Loading…</p>
+  const go = d => setI((i + d + queue.length) % queue.length)
   const end = e => { const d = y - e.changedTouches[0].clientY; if (Math.abs(d) > 40) go(Math.sign(d)) }
-  if (!list.length) return <p>No Shorts yet. Add links in src/config.js.</p>
-  const swipe = <div className="swipe" onTouchStart={e => setY(e.touches[0].clientY)} onTouchEnd={end}>
-    <button onClick={() => go(-1)}>Prev</button><span>Swipe here ↕</span><button onClick={() => go(1)}>Next</button>
-  </div>
-  const cur = list[i % list.length]
-  const below = <>{swipe}<div className="row"><Report key={cur.id} target={{ video_id: cur.id }} /></div></>
+  const below = <>
+    <div className="swipe" onTouchStart={e => setY(e.touches[0].clientY)} onTouchEnd={end}>
+      <button onClick={() => go(-1)}>◀ Prev</button><span>Swipe here ↕</span><button className="on" onClick={() => go(1)}>Next ▶</button>
+    </div>
+    <div className="row"><Report key={cur.id} target={{ video_id: cur.id }} /></div>
+  </>
   return <Watch v={cur} tall auto below={below} {...p} />
 }
 
@@ -174,7 +201,7 @@ function Search(p) {
   const set = (k, v) => setF({ ...f, [k]: v })
   const [from, to] = f.era ? f.era.split('-').map(Number) : [0, 9999]
   const hits = p.vids.filter(v => v.title.toLowerCase().includes(f.q.toLowerCase()) && (!f.genre || v.genre === f.genre)
-    && v.year >= from && v.year <= to && ['viral', 'nostalgia', 'short'].every(k => !f[k] || v[k]))
+    && v.year >= from && v.year <= to && ['viral', 'nostalgia', 'short', 'gem'].every(k => !f[k] || v[k]))
   return <>
     {sel && <Watch v={sel} {...p} />}
     <input placeholder="Search title" value={f.q} onChange={e => set('q', e.target.value)} />
@@ -187,7 +214,7 @@ function Search(p) {
         <option value="">All eras</option><option>2005-2009</option><option>2010-2014</option><option>2015-2022</option>
       </select>
     </div>
-    <div className="row">{[['viral', 'Viral'], ['nostalgia', 'Nostalgia'], ['short', 'Shorts']].map(([k, label]) =>
+    <div className="row">{[['viral', 'Viral'], ['nostalgia', 'Nostalgia'], ['short', 'Shorts'], ['gem', 'Gems']].map(([k, label]) =>
       <button key={k} className={f[k] ? 'on' : ''} onClick={() => set(k, !f[k])}>{label}</button>)}
     </div>
     <List items={hits} onPick={setSel} />
@@ -200,6 +227,8 @@ function App() {
   const [tab, setTab] = useState('Today')
   const [year, setYear] = useState(null)
   const [db, setDb] = useStore()
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => { Promise.race([load(), new Promise(done => setTimeout(done, 6000))]).catch(() => {}).finally(() => setLoaded(true)) }, [])
   const [blocked, setBlocked] = useState([])
   useEffect(() => { sb?.from('blocked').select('video_id').then(r => setBlocked((r.data || []).map(x => x.video_id))) }, [tab])
   const vids = VIDEOS.filter(v => !blocked.includes(v.id) && (!year || Math.abs(v.year - year) <= 2))
@@ -211,9 +240,9 @@ function App() {
       <div className="row"><span>Time machine: {year || 'off'}</span>{year && <button onClick={() => setYear(null)}>Off</button>}</div>
       <input type="range" aria-label="Year" min="2005" max="2022" value={year || 2013} onChange={e => setYear(Number(e.target.value))} />
     </header>
-    <main><Tab key={tab} db={db} setDb={setDb} vids={vids} /></main>
-    <nav>{Object.keys(TABS).map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => { setTab(t); top() }}>{t}</button>)}</nav>
+    <main>{loaded ? <Tab key={tab} db={db} setDb={setDb} vids={vids} /> : <small>Loading…</small>}</main>
+    <nav>{Object.keys(TABS).map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => { setTab(t); top() }}><span>{ICON[t]}</span>{t}</button>)}</nav>
   </div>
 }
 
-Promise.race([load(), new Promise(done => setTimeout(done, 4000))]).catch(() => {}).finally(() => createRoot(document.getElementById('root')).render(<App />))
+createRoot(document.getElementById('root')).render(<App />)

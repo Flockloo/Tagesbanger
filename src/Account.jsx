@@ -30,11 +30,13 @@ export function Report({ target }) {
 function Inbox() {
   const [list, setList] = useState(null)
   const [pending, setPending] = useState([])
+  const [ideas, setIdeas] = useState([])
   const [info, setInfo] = useState('')
   const load = async () => {
     if (!check(await db.rpc('is_admin'))) return
     setList(check(await db.from('reports').select('video_id, comment_id, comments(name, body)')))
     setPending(check(await db.from('videos').select('*').eq('status', 'pending').order('views', { ascending: false }).limit(20)))
+    setIdeas(check(await db.from('ideas').select('*').eq('status', 'pending').order('created_at')))
   }
   useEffect(() => { load().catch(() => {}) }, [])
   const decide = async (r, remove) => {
@@ -45,6 +47,7 @@ function Inbox() {
     check(await db.from('reports').delete().eq(key, r[key]))
     await load()
   }
+  const judgeIdea = async (i, status) => { check(await db.from('ideas').update({ status }).eq('id', i.id)); await load() }
   const judge = async (v, status) => { check(await db.from('videos').update({ status }).eq('id', v.id)); await load() }
   const findNow = async () => {
     setInfo('Searching…')
@@ -62,6 +65,13 @@ function Inbox() {
       <span><a style={{ color: 'inherit' }} href={'https://youtu.be/' + v.id} target="_blank" rel="noreferrer">{v.title}</a><small>{Number(v.views).toLocaleString('en')} views · {v.year}</small></span>
       <button style={{ flex: 0 }} onClick={() => judge(v, 'approved').catch(() => {})}>OK</button>
       <button style={{ flex: 0 }} onClick={() => judge(v, 'rejected').catch(() => {})}>No</button>
+    </div>)}
+  </div><div className="card">
+    <h3>Theme ideas ({ideas.length})</h3>
+    {ideas.map(i => <div key={i.id} className="row">
+      <span>{i.text}</span>
+      <button style={{ flex: 0 }} onClick={() => judgeIdea(i, 'approved').catch(() => {})}>OK</button>
+      <button style={{ flex: 0 }} onClick={() => judgeIdea(i, 'rejected').catch(() => {})}>No</button>
     </div>)}
   </div><div className="card">
     <h3>Reports ({items.length})</h3>

@@ -6,6 +6,7 @@ import { VIDEOS, THEMES, IDEAS } from './data'
 import './style.css'
 import { load, BANGERS, WEEK } from './load'
 import Comments from './Comments'
+import Vote from './Vote'
 import Account, { db as sb, Report } from './Account'
 
 const PLAYER = import.meta.env.VITE_PLAYER_URL || './player.html'
@@ -25,8 +26,14 @@ function useStore() {
 }
 
 function Watch({ v, db, setDb, tall, auto, below }) {
+  const [n, setN] = useState(0)
+  useEffect(() => { if (v && sb) sb.rpc('know_count', { vid: v.id }).then(r => setN(Number(r.data) || 0)) }, [v?.id])
   if (!v) return <p>No videos from this time yet.</p>
   const known = db.known.includes(v.id)
+  const know = async () => {
+    setDb({ ...db, known: [...db.known, v.id] })
+    if (sb && !(await sb.from('knows').insert({ video_id: v.id })).error) setN(n + 1)
+  }
   const addTo = i => setDb({ ...db, mixes: db.mixes.map((m, j) => j === i && !m.ids.includes(v.id) ? { ...m, ids: [...m.ids, v.id] } : m) })
   return <section>
     <div className={tall ? 'player tall' : 'player'}>
@@ -36,7 +43,7 @@ function Watch({ v, db, setDb, tall, auto, below }) {
     <h2>{v.title}</h2>
     <small>{v.year} · {v.genre}{v.gem ? ' · 💎 hidden gem' : ''}</small>
     <div className="row">
-      <button disabled={known} onClick={() => setDb({ ...db, known: [...db.known, v.id] })}>Kenn ich noch! {known ? 1 : 0}</button>
+      <button disabled={known} onClick={know}>Kenn ich noch! {Math.max(n, known ? 1 : 0)}</button>
       <select value="" onChange={e => addTo(Number(e.target.value))}>
         <option value="" disabled>+ Mixtape</option>
         {db.mixes.map((m, i) => <option key={i} value={i}>{m.name} ({m.ids.length})</option>)}
@@ -117,7 +124,10 @@ function Today(p) {
 }
 
 function Shorts(p) {
-  const all = p.vids.filter(v => v.short)
+  const wt = WEEK.theme
+  const any = p.vids.filter(v => v.short)
+  const inEra = wt ? any.filter(v => v.year >= wt.era_from && v.year <= wt.era_to) : any
+  const all = inEra.length ? inEra : any
   const [seen, setSeen] = useState(null)
   const [queue, setQueue] = useState(null)
   const [i, setI] = useState(0)
@@ -153,7 +163,10 @@ function Shorts(p) {
     </div>
     <div className="row"><Report key={cur.id} target={{ video_id: cur.id }} /></div>
   </>
-  return <Watch v={cur} tall auto below={below} {...p} />
+  return <>
+    {wt && <small>{inEra.length ? `${wt.name} · ${wt.era_from}–${wt.era_to}` : `No shorts from ${wt.era_from}–${wt.era_to} yet`}</small>}
+    <Watch v={cur} tall auto below={below} {...p} />
+  </>
 }
 
 const nextFriday = () => {
@@ -185,13 +198,7 @@ function Week(p) {
     <Watch v={sel} {...p} />
     {!wt && <small>Test videos as placeholders.</small>}
     <List items={list} onPick={setSel} />
-    {!audience && <div className="card">
-      <h3>Vote for next week</h3>
-      <small>Closes Friday 20:00 · {Math.floor(min / 1440)}d {Math.floor(min / 60) % 24}h {min % 60}m</small>
-      {IDEAS.map(x => <button key={x} className="item" disabled={voted} onClick={() => setDb({ ...db, vote: { week, idea: x } })}>{x}{voted && db.vote.idea === x ? ' ✓' : ''}</button>)}
-      <div className="row"><input placeholder="Suggest a theme" value={text} onChange={e => setText(e.target.value)} /><button onClick={send}>Send</button></div>
-      {db.mine.map((m, n) => <small key={n}>“{m}” is waiting for approval</small>)}
-    </div>}
+    <Vote />
   </>
 }
 
